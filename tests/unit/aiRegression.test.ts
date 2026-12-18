@@ -157,7 +157,7 @@ test('unsupported listing criteria are not silently dropped and old landmark is 
   const started = await request('/api/ai/chat', { message: 'Tìm phòng gần ICTU dưới 2 triệu' });
   const moved = await request('/api/ai/chat', { message: 'Tôi muốn ở khu Tân Thịnh chứ không cần gần ICTU nữa', session_id: started.data.session_id });
   assert.equal(moved.data.structured_query.near_location, undefined);
-  assert.match(moved.data.reply_text, /chưa có mốc khu vực riêng/i);
+  assert.equal(moved.data.structured_query.address_area, 'Tân Thịnh');
   assert.deepEqual(moved.data.rooms, []);
   const extra = await request('/api/ai/chat', { message: 'Có phòng nào có gác xép không?' });
   assert.deepEqual(extra.data.rooms, []);
@@ -531,6 +531,87 @@ test('short budget statements work with accents, compound amounts, rent and util
     assert.equal(result.structured_query.people, count, answer);
     assert.equal(result.structured_query.monthly_budget, 1_000_000, answer);
   }
+});
+
+test('Vietnamese written-number budgets parse as exact VND limits, including without an LLM', async () => {
+  const cases: Array<[string, number]> = [
+    ['Tìm phòng gần ICTU giá dưới hai triệu', 2_000_000],
+    ['Tìm phòng dưới hai triệu rưỡi', 2_500_000],
+    ['Tìm phòng giá một triệu tám', 1_800_000],
+    ['Tìm phòng giá 1 triệu 500 nghìn', 1_500_000],
+    ['tim phong gia duoi hai trieu', 2_000_000],
+    ['Tìm phòng dưới 1tr8', 1_800_000],
+  ];
+  for (const [text, expected] of cases) {
+    const parsed = parse(text);
+    assert.equal(parsed.max_price, expected, text);
+    assert.equal(Boolean(parsed._price_strict_lt), /dưới|duoi/.test(text), text);
+  }
+  const fallback = await service.analyzeQueryWithGemini('Tìm phòng gần ICTU giá dưới hai triệu');
+  assert.equal(fallback.max_price, 2_000_000);
+  assert.equal(fallback.near_location, 'ICTU');
+  const result = await service.executeAiRoomSearch('Tìm phòng gần ICTU giá dưới hai triệu');
+  assert.equal(result.structured_query.max_price, 2_000_000);
+  assert.equal(result.structured_query.near_location, 'ICTU');
+  assert.ok(result.rooms.every(room => room.price < 2_000_000));
+});
+
+test('starting a new search clears old filters before applying new criteria', async () => {
+  const context = { structured_query: {
+    province: 'Thái Nguyên', near_location: 'ICTU', max_distance_km: 0.5, max_price: 1_000_000,
+    amenities: ['air_conditioner'], room_type: 'ktx', people: 2,
+  }, last_rooms: [{ id: 'a' }] } as any;
+  const result = await service.executeChatResponse('Bắt đầu tìm phòng mới gần TNUT dưới 2 triệu', context);
+  assert.equal(result.intent, 'ROOM_SEARCH');
+  assert.equal(result.structured_query.near_location, 'TNUT');
+  assert.equal(result.structured_query.max_price, 2_000_000);
+  assert.equal(result.structured_query.max_distance_km, 3);
+  assert.deepEqual(result.structured_query.amenities, []);
+  assert.equal(result.structured_query.room_type, undefined);
+  assert.equal(result.structured_query.people, undefined);
+});
+
+test('ward and neighborhood searches match only recorded room addresses', async () => {
+  const areaRoom = await database.createRoom({
+    ...base, id: 'tan-thinh-address-fixture', title: 'Phòng tại Tân Thịnh', price: 1_700_000,
+    address: 'Số 99 Đường Tân Thịnh, Phường Tân Thịnh, TP. Thái Nguyên', ward: 'Phường Tân Thịnh', street: 'Đường Tân Thịnh',
+  });
+  try {
+    const query = parse('Tìm phòng ở phường Tân Thịnh');
+    assert.equal(query.address_area, 'Tân Thịnh');
+    const result = await service.executeAiRoomSearch('Tìm phòng ở phường Tân Thịnh');
+    assert.ok(result.rooms.some(room => room.id === areaRoom.id));
+    assert.ok(result.rooms.every(room => /tân thịnh/i.test(room.address)));
+    const missing = await service.executeAiRoomSearch('Tìm phòng ở xã Không Có Trong Tin');
+    assert.equal(missing.total_matched, 0);
+    assert.equal(missing.rooms.length, 0);
+  } finally {
+    await database.deleteRoom(areaRoom.id);
+  }
+});
+
+test('initial cash budget is displayed as deposit plus first-month costs, not monthly rent', async () => {
+  const query = parse('Tìm phòng có ngân sách ban đầu 4 triệu gồm tiền cọc và tháng đầu tiên');
+  assert.equal(query.budget_scope, 'initial');
+  assert.equal(query.monthly_budget, 4_000_000);
+  const result = await service.executeAiRoomSearch('Tìm phòng có ngân sách ban đầu 4 triệu gồm tiền cọc và tháng đầu tiên');
+  assert.match(result.reply_text, /chi phí ban đầu/i);
+  assert.match(result.reply_text, /tiền thuê.*\/tháng/i);
+  assert.match(result.reply_text, /tiền cọc/i);
+  assert.match(result.reply_text, /tổng.*ban đầu/i);
+  assert.doesNotMatch(result.reply_text, /ngân sách ban đầu[^.]*4 triệu\/tháng/i);
+});
+
+test('rooms that miss mandatory criteria are labeled as reference options, never suitable matches', async () => {
+  const result = await service.executeAiRoomSearch('Tìm phòng dưới 1 triệu có điều hòa gần ICTU');
+  assert.equal(result.rooms.length, 0);
+  assert.ok(result.suggest_rooms.length > 0);
+  for (const room of result.suggest_rooms) {
+    assert.ok(room.unmet_criteria.length > 0);
+    assert.ok(room.match_reasons.some(reason => /phương án tham khảo/i.test(reason)));
+    assert.ok(room.match_reasons.every(reason => !/phòng phù hợp/i.test(reason)));
+  }
+  assert.match(result.reply_text, /Phương án tham khảo/i);
 });
 
 test('chat accepts location names, legacy codes and every location chip with a budget', async () => {

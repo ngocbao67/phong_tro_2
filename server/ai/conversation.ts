@@ -185,7 +185,7 @@ export function pendingSearchQuestion(query: StructuredQuery): PendingAiQuestion
   if (query.min_price !== undefined && query.max_price !== undefined && query.min_price > query.max_price) return undefined;
   if (query.min_area !== undefined && query.max_area !== undefined && query.min_area > query.max_area) return undefined;
   if (query.budget_scope === 'per_person' && !query.people) return { kind: 'people' };
-  if (!query.near_location) return { kind: 'location' };
+  if (!query.near_location && !query.address_area) return { kind: 'location' };
   if (query.max_price === undefined && query.monthly_budget === undefined) return { kind: 'budget' };
   return undefined;
 }

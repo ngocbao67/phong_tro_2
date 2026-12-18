@@ -1,4 +1,4 @@
-import { normalizeVietnameseSlang, stripAccents } from './vietnamese.js';
+import { normalizeVietnameseMoneyWords, normalizeVietnameseSlang, stripAccents } from './vietnamese.js';
 import type { landmarkLabels } from '../../shared/landmarks.js';
 
 const landmarkAliases: Record<keyof typeof landmarkLabels, string[]> = {
@@ -62,15 +62,16 @@ export const priceUnit = '(?:trieu|tr|cu|chai|lit|xi|loet|k|nghin|ngan|canh|ty|t
 const amount = new RegExp('\\b(?:\\d+(?:[.,]\\d+)*\\s*(?:' + priceUnit + '\\d?|d)|\\d+\\s*(?:trieu|tr|cu|chai)?\\s*ruoi|\\d{5,11}|\\d{1,3}(?:[.,]\\d{3})+)\\b');
 
 export function hasPrice(ascii: string): boolean {
-  return amount.test(ascii);
+  return amount.test(normalizeVietnameseMoneyWords(ascii));
 }
 
 export function isBudgetStatement(ascii: string): boolean {
-  const token = amount.exec(ascii);
+  const normalized = normalizeVietnameseMoneyWords(ascii);
+  const token = amount.exec(normalized);
   if (!token || /^0\d{8,10}$/.test(token[0])) return false;
-  const prefix = ascii.slice(0, token.index).replace(/[^a-z0-9]+/g, ' ').trim();
+  const prefix = normalized.slice(0, token.index).replace(/[^a-z0-9]+/g, ' ').trim();
   // An amount in a deposit question, phone number or other narrative is not a rent filter.
-  if (!prefix) return /[a-z]/.test(token[0]) || !ascii.slice(token[0].length).trim();
+  if (!prefix) return /[a-z]/.test(token[0]) || !normalized.slice(token[0].length).trim();
   const qualifier = prefix
     .replace(/^(?:minh|toi|em|bon minh|tui|anh|chi)\s+/, '')
     .replace(/^(?:tai chinh|ngan sach|budget|gia(?: thue| phong)?|tien (?:thue|phong)|tong(?: chi phi)?|moi nguoi|co phong(?: nao)?)(?: (?:cua )?(?:minh|toi|em))?\b/, '').trim()

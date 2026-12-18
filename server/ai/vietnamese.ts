@@ -63,6 +63,65 @@ export function parseVietnamesePriceToken(numStr: string, unitStr?: string): num
   return Math.round(numericValue);
 }
 
+const smallNumberWords = ['khong', 'mot', 'hai', 'ba', 'bon', 'nam', 'sau', 'bay', 'tam', 'chin'];
+const vietnameseNumberPhrases = new Map<string, number>();
+
+function addVietnameseNumberPhrase(phrase: string, value: number) {
+  vietnameseNumberPhrases.set(phrase, value);
+}
+
+function numberWordForms(value: number): string[] {
+  if (value < 10) return [smallNumberWords[value]];
+  if (value < 20) return value === 10 ? ['muoi'] : [`muoi ${smallNumberWords[value - 10]}`];
+  if (value < 100) {
+    const tens = Math.floor(value / 10);
+    const units = value % 10;
+    const prefix = `${smallNumberWords[tens]} muoi`;
+    if (!units) return [prefix];
+    const word = units === 1 ? ['mot', 'mot'] : units === 4 ? ['tu', 'bon'] : units === 5 ? ['lam', 'nam'] : [smallNumberWords[units]];
+    return [...new Set(word.map(unit => `${prefix} ${unit}`))];
+  }
+  const hundreds = Math.floor(value / 100);
+  const remainder = value % 100;
+  const prefix = `${smallNumberWords[hundreds]} tram`;
+  if (!remainder) return [prefix];
+  if (remainder < 10) return [`${prefix} linh ${smallNumberWords[remainder]}`, `${prefix} le ${smallNumberWords[remainder]}`];
+  return numberWordForms(remainder).map(rest => `${prefix} ${rest}`);
+}
+
+for (let value = 0; value <= 999; value++) {
+  for (const phrase of numberWordForms(value)) addVietnameseNumberPhrase(phrase, value);
+}
+const numberPhrasePattern = [...vietnameseNumberPhrases.keys()]
+  .sort((a, b) => b.length - a.length)
+  .map(phrase => phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|');
+const writtenAmountPart = `(?:\\d{1,3}(?:[.,]\\d{3})+|\\d+(?:[.,]\\d+)?|${numberPhrasePattern})`;
+const writtenMillionAmountPattern = new RegExp(`\\b(${writtenAmountPart})\\s+trieu(?:\\s+(ruoi|${writtenAmountPart})(?:\\s+(nghin|ngan))?)?\\b`, 'g');
+
+function parseWrittenNumber(value: string): number {
+  const words = value.trim();
+  if (vietnameseNumberPhrases.has(words)) return vietnameseNumberPhrases.get(words)!;
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(words)) return Number(words.replace(/[.,]/g, ''));
+  return Number(words.replace(',', '.'));
+}
+
+/** Converts money phrases such as "hai triệu rưỡi" and "một triệu 500 nghìn"
+ * to explicit VND tokens so both the normal parser and its LLM-free fallback agree.
+ */
+export function normalizeVietnameseMoneyWords(text: string): string {
+  const value = stripAccents(text);
+  return value.replace(writtenMillionAmountPattern, (_match, baseText: string, suffixText?: string, suffixUnit?: string) => {
+    let amount = parseWrittenNumber(baseText) * 1_000_000;
+    if (suffixText === 'ruoi') amount += 500_000;
+    else if (suffixText) {
+      const suffixValue = parseWrittenNumber(suffixText);
+      amount += suffixUnit ? suffixValue * 1_000 : suffixValue <= 9 ? suffixValue * 100_000 : suffixValue * 1_000;
+    }
+    return `${Math.round(amount)} dong`;
+  });
+}
+
 /**
  * Normalize common Vietnamese chat abbreviations & unaccented price/filter phrasing
  * into canonical Vietnamese patterns so downstream parsers handle both formal and casual chat.

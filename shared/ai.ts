@@ -73,6 +73,7 @@ export interface AiConversationContext {
 export interface StructuredQuery {
   province: string;
   near_location?: string;
+  address_area?: string;
   max_distance_km?: number;
   distance_unlimited?: boolean;
   min_price?: number;

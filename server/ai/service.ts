@@ -25,6 +25,7 @@ import {
   detectTrollQuery,
   isHousingTrollInput,
   normalizeVietnameseSlang,
+  normalizeVietnameseMoneyWords,
   parseVietnamesePriceToken,
   stripAccents,
 } from './vietnamese.js';
@@ -90,7 +91,7 @@ export type UserIntent =
 
 export function detectIntent(text: string): UserIntent {
   const lower = normalizeVietnameseSlang(text);
-  const ascii = stripAccents(lower);
+  const ascii = normalizeVietnameseMoneyWords(stripAccents(lower));
   const withoutOrigin = lower.replace(/(?:quê(?: quán)?(?: ở)?|đến từ|từ)\s+(?:hà nội|ha noi|sài gòn|sai gon|tp\.?hcm|đà nẵng|da nang|hải phòng|bắc ninh|vĩnh phúc|nam định|thanh hóa|quảng ninh)/g, '');
   const destination = withoutOrigin.replace(/(?:tôi|mình|em)?\s*(?:từ|quê ở|đến từ)\s+[^,;]*?(?:lên|đến|chuyển tới|chuyển đến)/g, ' ');
   const outside = /hà nội|ha noi|sài gòn|sai gon|tp\.?hcm|đà nẵng|da nang|hải phòng|bắc ninh|vĩnh phúc|nam định|thanh hóa|quảng ninh|cầu giấy|đống đa|hoàng mai/;
@@ -144,16 +145,17 @@ export function parseVietnameseQuery(
   existingContext: Partial<StructuredQuery> = {}
 ): StructuredQuery {
   const lower = normalizeVietnameseSlang(text);
-  const ascii = stripAccents(lower);
+  const ascii = normalizeVietnameseMoneyWords(stripAccents(lower));
   const intent = detectIntent(text);
 
-  if (/tim moi|bat dau lai|xoa het tieu chi/.test(ascii)) existingContext = {};
+  if (/\b(?:tim moi|bat dau lai|bat dau (?:tim|loc) (?:mot )?(?:phong|tro)(?: moi)?|xoa het tieu chi)\b/.test(ascii)) existingContext = {};
   let query: StructuredQuery = {
     ...existingContext,
     is_out_of_scope: false,
     out_of_scope_message: undefined,
     province: 'Thái Nguyên',
     near_location: existingContext.near_location,
+    address_area: existingContext.address_area,
     max_distance_km: existingContext.max_distance_km,
     min_price: existingContext.min_price,
     max_price: existingContext.max_price,
@@ -165,10 +167,21 @@ export function parseVietnameseQuery(
     is_upgrade_request: intent === 'IMPROVE_REQUEST',
   };
 
-  query.near_location = findLandmark(ascii) ?? query.near_location;
-  if (/\bkhu tan thinh\b/.test(ascii)) query = clearAiFilter(query, { field: 'near_location' });
-  if (/khong can gan (?:ictu|tnut|tump|tnue|tueba|tuaf|samsung)(?: nua)?/.test(ascii)) {
+  const areaText = ascii.replace(/[,.!?;]+/g, ' ');
+  const areaMatch = areaText.match(/\b(?:phuong|p|xa|x|khu vuc|khu)\s+([a-z]+(?:\s+[a-z]+){0,2}?)(?=\s+(?:duoi|tren|gia|gan|quanh|co|can|khong|chi|voi|va|chu|toi da|ngan sach)\b|$)/);
+  const standaloneAreaMatch = areaMatch ? undefined : areaText.match(/\b(?:o|tai)\s+(tan thinh)\b/);
+  const requestedArea = areaMatch?.[1]?.trim() || standaloneAreaMatch?.[1];
+  const originalAreaMatch = text.match(/(?:^|\s)(?:phường|phuong|p\.?|xã|xa|khu vực|khu vuc|khu)\s+([\p{L}]+(?:\s+[\p{L}]+){0,2}?)(?=\s+(?:dưới|duoi|trên|tren|giá|gia|gần|gan|quanh|có|co|cần|can|không|khong|chứ|chu|với|voi|và|va|tối đa|toi da|ngân sách|ngan sach)(?:\s|$)|$)/iu);
+  const originalStandaloneArea = originalAreaMatch ? undefined : text.match(/\b(?:ở|o|tại|tai)\s+(Tân Thịnh|Tan Thinh)\b/i);
+  if (requestedArea) query.address_area = originalAreaMatch?.[1]?.trim() || originalStandaloneArea?.[1] || requestedArea;
+  const landmarkText = requestedArea
+    ? ascii.replace(areaMatch?.[0] || standaloneAreaMatch?.[0] || '', ' ')
+    : ascii;
+  query.near_location = findLandmark(landmarkText) ?? query.near_location;
+  if (/(?:khong can|khong muon|bo).*(?:gan|quanh)\s+(?:ictu|tnut|tump|tnue|tueba|tuaf|samsung|tnus)(?: nua)?/.test(ascii)) {
+    const retainedArea = query.address_area;
     query = clearAiFilter(query, { field: 'near_location' });
+    if (retainedArea) query.address_area = retainedArea;
   }
   if (/gan nhat/.test(ascii)) query.sort_preference = 'nearest';
 
@@ -1025,7 +1038,7 @@ async function searchRooms(userText: string, existingContext: Partial<Structured
       troll_actions: troll.suggested_actions,
     };
   }
-  const hasCriteria = query.near_location || query.max_price !== undefined || query.min_price !== undefined || query.monthly_budget !== undefined || query.amenities.length || query.excluded_amenities?.length || query.preferred_amenities?.length || query.people || query.electricity_kwh !== undefined || query.room_type || query.min_area !== undefined || query.max_area !== undefined;
+  const hasCriteria = query.near_location || query.address_area || query.max_price !== undefined || query.min_price !== undefined || query.monthly_budget !== undefined || query.amenities.length || query.excluded_amenities?.length || query.preferred_amenities?.length || query.people || query.electricity_kwh !== undefined || query.room_type || query.min_area !== undefined || query.max_area !== undefined;
   // A generic request to rent without any search criteria should collect the
   // two most useful constraints instead of exposing the entire inventory.
   // An explicit province-wide request remains a deliberate broad search.
@@ -1296,11 +1309,6 @@ async function respondToChat(
   if (intent === 'ROOM_SEARCH' && !clearFilter && (group || (!query.near_location && /^(?:gan hon|gan nhat)$/.test(normalized)))) {
     if (pending?.kind !== 'comparison_location') pending = { kind: 'location' };
     return response('Bạn muốn ở gần ' + (group?.label ?? 'địa điểm') + ' nào ở Thái Nguyên để mình lọc theo khoảng cách?');
-  }
-  if (intent === 'ROOM_SEARCH' && /\bkhu tan thinh\b/.test(normalized)) {
-    query = clearAiFilter(query, { field: 'near_location' });
-    pending = { kind: 'location' };
-    return response('Mình đã bỏ mốc ICTU cũ. Dữ liệu tìm kiếm dùng các địa điểm/trường được hỗ trợ làm mốc; “khu Tân Thịnh” chưa có mốc khu vực riêng để lọc chính xác. Bạn muốn chọn trường hoặc địa điểm nào gần đó?');
   }
   if (pending?.kind === 'action') {
     const original = pending.request;

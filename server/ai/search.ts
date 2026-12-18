@@ -2,6 +2,7 @@ import type { StructuredQuery, CostEstimate, ClearAiFilter } from '../../shared/
 import { calculateMatchScore, type Room, type LocationItem } from '../db.js';
 import { formatPriceVND } from '../../src/utils/formatPrice.js';
 import { landmarkLabel, landmarkLabels } from '../../shared/landmarks.js';
+import { stripAccents } from './vietnamese.js';
 
 export const AMENITY_LABELS: Record<string, string> = {
   air_conditioner: 'điều hòa', wifi: 'wifi', parking: 'chỗ để xe', water_heater: 'nóng lạnh',
@@ -68,6 +69,7 @@ export function clearAiFilter(query: StructuredQuery, action?: ClearAiFilter): S
     }
     if (action.field === 'near_location') {
       delete next.max_distance_km;
+      delete next.address_area;
       next.distance_unlimited = true;
     }
     if (action.field === 'max_distance_km') next.distance_unlimited = true;
@@ -104,6 +106,13 @@ export function evaluateAiRoom(room: Room, query: StructuredQuery, location?: Lo
   const reasons: string[] = [];
   const money = (value: number) => value === 0 ? '0 đ' : formatPriceVND(value, { perMonth: false });
   const costs = estimateRoomCost(room, query);
+  if (query.address_area) {
+    const requestedArea = stripAccents(query.address_area).replace(/[^a-z0-9]+/g, ' ').trim();
+    const recordedAddress = stripAccents([room.address, room.ward, room.district, room.street].filter(Boolean).join(' '))
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!recordedAddress.includes(requestedArea)) unmet.push(`Địa chỉ trong tin không ghi nhận khu vực ${query.address_area}`);
+    else reasons.push(`Địa chỉ trong tin ghi nhận khu vực ${query.address_area}`);
+  }
   if (query.max_price !== undefined && (query._price_strict_lt ? room.price >= query.max_price : room.price > query.max_price)) {
     unmet.push(`Giá thuê ${money(room.price)}, yêu cầu ${query._price_strict_lt ? '<' : '≤'} ${money(query.max_price)} (chênh ${money(Math.abs(room.price - query.max_price))})`);
   }
@@ -140,7 +149,9 @@ export function evaluateAiRoom(room: Room, query: StructuredQuery, location?: Lo
   return {
     ...room, match_score: Math.min(100, match.score - (preferred.length ? 10 : 0) + preferenceScore),
     distance_km: match.distance, score_breakdown: { ...match.breakdown, preference: preferenceScore },
-    match_reasons: reasons.length ? reasons : ['Tin còn phòng trong dữ liệu hiện tại'],
+    match_reasons: unmet.length
+      ? ['Phương án tham khảo, chưa đáp ứng đủ tiêu chí', ...reasons]
+      : reasons.length ? reasons : ['Đáp ứng các tiêu chí đã kiểm tra'],
     unmet_criteria: unmet, cost_estimate: costs,
   };
 }
@@ -161,14 +172,16 @@ export function costAdvice(room: Room, query: StructuredQuery): string {
 }
 
 export function searchReply(query: StructuredQuery, rooms: AiRoom[], suggestions: AiRoom[], total: number, diagnostics: string[]): string {
-  const area = query.near_location ? ' gần ' + landmarkLabel(query.near_location) : '';
-  const price = (vnd: number) => vnd % 100_000 === 0 ? formatPriceVND(vnd) : vnd.toLocaleString('vi-VN') + ' đ/tháng';
+  const area = query.address_area ? ' tại ' + query.address_area : query.near_location ? ' gần ' + landmarkLabel(query.near_location) : '';
+  const price = (vnd: number, perMonth = true) => vnd % 100_000 === 0
+    ? formatPriceVND(vnd, { perMonth })
+    : vnd.toLocaleString('vi-VN') + (perMonth ? ' đ/tháng' : ' đ');
   let reply = total
     ? `Mình tìm thấy **${total} phòng**${area}`
     : `Mình chưa tìm thấy phòng${area} đáp ứng đủ các tiêu chí`;
   if (query.monthly_budget !== undefined) {
-    const scope = query.budget_scope === 'per_person' ? 'mỗi người' : query.budget_scope === 'initial' ? 'ban đầu (tháng đầu + cọc)' : 'cả phòng';
-    reply += ` với ${query.budget_scope === 'initial' ? 'ngân sách' : 'tổng chi phí ước tính'} ${scope} ${query.budget_strict ? 'dưới' : 'tối đa'} **${price(query.monthly_budget)}**.`;
+    const scope = query.budget_scope === 'per_person' ? 'mỗi người' : query.budget_scope === 'initial' ? '(tháng đầu + cọc)' : 'cả phòng';
+    reply += ` với ${query.budget_scope === 'initial' ? 'ngân sách ban đầu' : 'tổng chi phí ước tính'} ${scope} ${query.budget_strict ? 'dưới' : 'tối đa'} **${price(query.monthly_budget, query.budget_scope !== 'initial')}**.`;
     if (query.budget_scope === 'initial') reply += ' Ước tính gồm tiền thuê tháng đầu, điện nước/dịch vụ theo dữ liệu tin và tiền cọc; khoản thu ban đầu chưa được ghi trên tin chưa thể tính.';
   } else if (query.max_price !== undefined) {
     reply += ` với giá thuê ${query._price_strict_lt ? 'dưới' : 'tối đa'} **${price(query.max_price)}**, chưa gồm điện nước.`;
@@ -177,18 +190,26 @@ export function searchReply(query: StructuredQuery, rooms: AiRoom[], suggestions
   if (total && rooms[0] && (query.monthly_budget !== undefined || query.people)) {
     const room = rooms[0];
     const cost = room.cost_estimate;
-    reply += `\n\nVới **${room.title}**, tổng ước tính là ${cost.total.toLocaleString('vi-VN')} đ/phòng, ${cost.per_person.toLocaleString('vi-VN')} đ/người/tháng.\n${cost.assumptions}`;
+    if (query.budget_scope === 'initial') {
+      const initialTotal = cost.total + cost.deposit;
+      reply += `\n\nVới **${room.title}**: tiền thuê ${cost.rent.toLocaleString('vi-VN')} đ/tháng; chi phí hàng tháng ước tính ${cost.total.toLocaleString('vi-VN')} đ/phòng; tiền cọc ${cost.deposit.toLocaleString('vi-VN')} đ; **tổng chi phí ban đầu ước tính ${initialTotal.toLocaleString('vi-VN')} đ** (tháng đầu và cọc).\n${cost.assumptions}`;
+    } else {
+      reply += `\n\nVới **${room.title}**, tổng ước tính là ${cost.total.toLocaleString('vi-VN')} đ/phòng, ${cost.per_person.toLocaleString('vi-VN')} đ/người/tháng.\n${cost.assumptions}`;
+    }
   }
   if (!total && suggestions.length) {
     reply += '\n\n**Phương án tham khảo** (chưa đáp ứng đủ tiêu chí)';
     for (const room of suggestions) {
-      reply += `\n- **${room.title}** — ${room.unmet_criteria.join('. ')}`;
+      const initial = query.budget_scope === 'initial'
+        ? `; tổng chi phí ban đầu ước tính ${(room.cost_estimate.total + room.cost_estimate.deposit).toLocaleString('vi-VN')} đ (chi phí tháng đầu ${room.cost_estimate.total.toLocaleString('vi-VN')} đ + cọc ${room.cost_estimate.deposit.toLocaleString('vi-VN')} đ)`
+        : '';
+      reply += `\n- **${room.title}** — ${room.unmet_criteria.join('. ')}${initial}`;
     }
     if (query.monthly_budget !== undefined) reply += '\n\n' + suggestions[0].cost_estimate.assumptions;
   } else if (!total && diagnostics.length) {
     reply += '\n\n' + diagnostics.join('. ');
   }
-  if (!query.near_location) reply += '\n\nBạn muốn ở gần trường hay chỗ làm nào để tiện đi lại?';
+  if (!query.near_location && !query.address_area) reply += '\n\nBạn muốn ở gần trường hay chỗ làm nào để tiện đi lại?';
   else if (query.max_price === undefined && query.monthly_budget === undefined) reply += '\n\nBạn dự tính dành bao nhiêu mỗi tháng cho tiền thuê phòng?';
   else if (!total) reply += '\n\nBạn muốn điều chỉnh tiêu chí nào để mình tìm thêm phòng cho bạn?';
   return reply;
