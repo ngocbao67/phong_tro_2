@@ -1311,7 +1311,11 @@ async function respondToChat(
   const referenceLocation = db.locations.find(location => location.short_name === query.near_location);
   const indexedRooms = currentRooms.map(room => room?.status === 'available' && room.province === 'Thái Nguyên' ? evaluateAiRoom(room, query, referenceLocation) : null);
   const lastRooms = indexedRooms.filter((room): room is AiRoom => room !== null);
-  const changingSearch = isSearchChange(requestText) || Boolean(clearFilter);
+  const parsedOccupancy = parseVietnameseQuery(userText, query).people;
+  const occupancyRefinement = !pageRoomId && !sessionContext.selected_room_id
+    && (pending?.kind === 'people' || Boolean(sessionContext.last_rooms?.length))
+    && (parsedOccupancy !== undefined || addedPeople !== undefined || peopleReply(userText) !== undefined);
+  const changingSearch = isSearchChange(requestText) || Boolean(clearFilter) || occupancyRefinement;
   const factQuestion = isRoomQuestion(requestText);
   const deictic = /phong nay|can nay|phong do|can do|vua xem|vua noi|vua hoi|dang xem|phong tren trang|can tren trang/.test(normalized);
   const explicitOrdinal = roomOrdinal(requestText);

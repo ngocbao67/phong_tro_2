@@ -92,6 +92,16 @@ test('generic rental requests ask for location and budget without listing every 
   assert.equal(refined.data.structured_query.near_location, 'ICTU');
   assert.equal(refined.data.structured_query.max_price, 2_000_000);
   assert.ok(refined.data.rooms.every((room: any) => room.price < 2_000_000));
+  assert.equal(refined.data.pending_question.kind, 'people');
+  const occupancyAndAmenity = await request('/api/ai/chat', {
+    message: 'Có 2 người và cần điều hòa', session_id: result.data.session_id,
+  });
+  assert.equal(occupancyAndAmenity.data.intent, 'ROOM_SEARCH');
+  assert.equal(occupancyAndAmenity.data.structured_query.near_location, 'ICTU');
+  assert.equal(occupancyAndAmenity.data.structured_query.max_price, 2_000_000);
+  assert.equal(occupancyAndAmenity.data.structured_query.people, 2);
+  assert.ok(occupancyAndAmenity.data.structured_query.amenities.includes('air_conditioner'));
+  assert.doesNotMatch(occupancyAndAmenity.data.reply_text, /Bạn đang muốn hỏi phòng nào/);
 });
 
 test('feature searches in accented and unaccented Vietnamese are distinct from room facts', async () => {
