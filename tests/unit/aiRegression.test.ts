@@ -80,6 +80,74 @@ test('intent handles compound requests, origin city and directions before ordina
   assert.equal(detectIntent('Tôi đang buồn'), 'GENERAL_CONVERSATION');
 });
 
+test('natural Vietnamese occupancy, negation, nearest radius and initial budget parse without losing context', async () => {
+  const { peopleReply, additionalPeopleCount } = await import('../../server/ai/conversation.js');
+  const peopleCases: Array<[string, number]> = [
+    ['Tôi ở một mình thôi, ngân sách vẫn vậy', 1], ['hai đứa mình ở chung', 2],
+    ['Tôi ở cùng người yêu', 2], ['Tôi và hai người bạn nữa', 3], ['Bọn tôi có bốn người', 4],
+    ['toi o mot minh thoi, ngan sach van vay', 1],
+  ];
+  for (const [text, count] of peopleCases) {
+    assert.equal(peopleReply(text), count, text);
+    assert.equal(detectIntent(text), 'ROOM_SEARCH', text);
+  }
+  assert.equal(additionalPeopleCount('Bớt một người'), -1);
+  assert.equal(additionalPeopleCount('Thêm một người'), 1);
+  const context = parse('Tôi ở một mình thôi, ngân sách vẫn vậy', { near_location: 'ICTU', max_price: 2_000_000, amenities: ['wifi'] });
+  assert.equal(context.people, 1);
+  assert.equal(context.near_location, 'ICTU');
+  assert.equal(context.max_price, 2_000_000);
+  assert.deepEqual(context.amenities, ['wifi']);
+  const negated = parse('Tôi không muốn ở ký túc xá, chỉ muốn phòng trọ khép kín');
+  assert.equal(negated.room_type, 'tro_khep_kin');
+  assert.deepEqual(parse('Không cần điều hòa').amenities, []);
+  assert.deepEqual(parse('Không muốn phòng có điều hòa').excluded_amenities, ['air_conditioner']);
+  assert.deepEqual(parse('Phải có điều hòa').amenities, ['air_conditioner']);
+  assert.deepEqual(parse('Có điều hòa nếu được').preferred_amenities, ['air_conditioner']);
+  assert.equal(parse('Tìm phòng gần ICTU, tối đa 500m').max_distance_km, 0.5);
+  assert.equal(parse('Tôi muốn ở gần trường nhất').sort_preference, 'nearest');
+  const initial = parse('Tôi chỉ có 4 triệu để đóng cả tiền cọc và tháng đầu tiên. Có phòng nào phù hợp không?');
+  assert.equal(initial.budget_scope, 'initial');
+  assert.equal(initial.monthly_budget, 4_000_000);
+});
+
+test('cost follow-up retains selected room and recalculates a changed electricity amount', async () => {
+  const source = await database.getRoomById('a');
+  assert.ok(source);
+  const room = await database.createRoom({ ...source!, id: 'cost-followup-fixture', title: 'Phòng tính chi phí', price: 1_200_000, electricity_price: 3_200, water_price: 20_000, internet_price: 50_000, service_fee: 20_000, deposit: 1_000_000 });
+  const context = { selected_room_id: room.id, last_rooms: [{ id: room.id }], structured_query: { province: 'Thái Nguyên', amenities: [], people: 2, electricity_kwh: 100 } };
+  const first = await service.executeChatResponse('Tính tổng chi phí phòng này', context);
+  assert.match(first.reply_text, /1\.630\.000 đ/);
+  const followup = await service.executeChatResponse('Nếu chỉ dùng 60 số điện thì sao?', { ...context, structured_query: first.structured_query }, [
+    { role: 'user', content: 'Tính tổng chi phí phòng này' }, { role: 'assistant', content: first.reply_text },
+  ]);
+  assert.equal(followup.structured_query.electricity_kwh, 60);
+  assert.match(followup.reply_text, /1\.502\.000 đ/);
+  assert.match(followup.reply_text, /751\.000 đ\/người/);
+  const estimate = criteria.estimateRoomCost(room, { province: 'Thái Nguyên', amenities: [], people: 2, electricity_kwh: 60 });
+  assert.equal(estimate.total, 1_502_000);
+  assert.equal(estimate.per_person, 751_000);
+  await database.deleteRoom(room.id);
+});
+
+test('viewing request is identified without falsely claiming a booking', async () => {
+  assert.equal(detectIntent('Tôi muốn đặt lịch xem phòng vào ngày mai'), 'VIEWING_REQUEST');
+  const response = await request('/api/ai/chat', { message: 'Tôi muốn đặt lịch xem phòng vào ngày mai' });
+  assert.match(response.data.reply_text, /muốn xem phòng nào/i);
+  assert.doesNotMatch(response.data.reply_text, /đã đặt lịch thành công/i);
+});
+
+test('unsupported listing criteria are not silently dropped and old landmark is cleared explicitly', async () => {
+  const started = await request('/api/ai/chat', { message: 'Tìm phòng gần ICTU dưới 2 triệu' });
+  const moved = await request('/api/ai/chat', { message: 'Tôi muốn ở khu Tân Thịnh chứ không cần gần ICTU nữa', session_id: started.data.session_id });
+  assert.equal(moved.data.structured_query.near_location, undefined);
+  assert.match(moved.data.reply_text, /chưa có mốc khu vực riêng/i);
+  assert.deepEqual(moved.data.rooms, []);
+  const extra = await request('/api/ai/chat', { message: 'Có phòng nào có gác xép không?' });
+  assert.deepEqual(extra.data.rooms, []);
+  assert.match(extra.data.reply_text, /chưa tìm thấy tin nào có mô tả xác nhận gác xép/i);
+});
+
 test('generic rental requests ask for location and budget without listing every room', async () => {
   const result = await request('/api/ai/chat', { message: 'Tôi muốn thuê trọ' });
   assert.equal(result.status, 200);

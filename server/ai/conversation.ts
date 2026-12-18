@@ -32,6 +32,14 @@ export function conversationNumber(text: string): number | undefined {
 export function peopleReply(text: string): number | undefined {
   const value = normalizedPeopleText(text);
   const numberValue = (word: string) => numberWords[word] ?? Number(word);
+  // Natural occupancy statements may be embedded in a longer search request.
+  if (/\b(?:o|song) mot minh\b/.test(value)) return 1;
+  if (/\b(?:hai|2) dua(?: minh| chung minh)?\b/.test(value)) return 2;
+  if (/\b(?:o|song) cung (?:nguoi yeu|ban gai|ban trai|vo|chong)\b/.test(value)) return 2;
+  const embeddedFriends = value.match(/\btoi va (\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) (?:nguoi )?ban(?: nua)?\b/);
+  if (embeddedFriends) return numberValue(embeddedFriends[1]) + 1;
+  const embeddedGroup = value.match(/\b(?:bon minh|chung minh|chung toi|bon toi|bọn tôi) (?:co|gom) (\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) nguoi\b/);
+  if (embeddedGroup) return numberValue(embeddedGroup[1]);
   if (/^(?:(?:minh|em|toi|bon minh|chung minh|chung toi) )?(?:o|song) (?:mot|1) minh(?: thoi| a| nhe)?$/.test(value)
     || /^(?:mot|1) minh$/.test(value)) return 1;
   if (/^(?:hai|2) dua (?:minh|chung minh)(?: o chung| song chung| o ghep)?$/.test(value)) return 2;
@@ -47,6 +55,16 @@ export function peopleReply(text: string): number | undefined {
 /** Returns a positive delta only for explicitly additive occupancy updates. */
 export function additionalPeopleCount(text: string): number | undefined {
   const value = normalizedPeopleText(text);
+  const reduction = value.match(/\b(?:bot|giam) (\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) (?:nguoi|ban)(?: nua)?\b/);
+  if (reduction) {
+    const count = numberWords[reduction[1]] ?? Number(reduction[1]);
+    return Number.isInteger(count) && count > 0 && count <= 20 ? -count : undefined;
+  }
+  const addition = value.match(/\bthem (\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) (?:nguoi|ban)(?: nua)?\b/);
+  if (addition) {
+    const count = numberWords[addition[1]] ?? Number(addition[1]);
+    return Number.isInteger(count) && count > 0 && count <= 20 ? count : undefined;
+  }
   const match = value.match(/^(?:them )?(\d+|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi) (?:nguoi|ban)(?: nua)?$/);
   if (!match || !/^(?:them |.* nua$)/.test(value)) return undefined;
   const count = numberWords[match[1]] ?? Number(match[1]);
@@ -65,7 +83,7 @@ export function roomOrdinal(text: string): number | undefined {
 export function isSearchChange(text: string): boolean {
   if (isFilterStatement(text)) return true;
   const normalized = normalizeConversationText(text);
-  return /\b(?:tim|loc|doi|them|bo|uu tien|khong can|khong yeu cau|phai co|can co|bat buoc)\b|(?:muon|can)\s+(?:(?:thue|tim)\s+)?(?:phong|can)\b|phong khac|can khac|phong nao|re hon|tiet kiem hon|gia thap hon/.test(normalized)
+  return /\b(?:tim|loc|doi|them|bot|giam|uu tien|khong can|khong yeu cau|khong muon|phai co|can co|bat buoc|gan nhat)\b|(?:muon|can)\s+(?:(?:thue|tim|o)\s+)?(?:phong|can|khu)\b|phong khac|can khac|phong nao|re hon|tiet kiem hon|gia thap hon|cach toi da \d/.test(normalized)
     && !/chi duong|tim duong/.test(normalized);
 }
 

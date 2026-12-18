@@ -88,7 +88,7 @@ export interface StructuredQuery {
   preferred_amenities?: string[];
   people?: number;
   gender?: 'male' | 'female';
-  budget_scope?: 'rent' | 'total' | 'per_person';
+  budget_scope?: 'rent' | 'total' | 'per_person' | 'initial';
   monthly_budget?: number;
   budget_strict?: boolean;
   electricity_kwh?: number;

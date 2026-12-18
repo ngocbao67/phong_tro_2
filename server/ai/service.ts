@@ -84,6 +84,7 @@ export type UserIntent =
   | 'GENERAL_CONVERSATION'  // Trò chuyện thông thường không liên quan tìm phòng
   | 'PROCEDURE_INQUIRY'     // Hỏi thủ tục, quy trình thuê phòng
   | 'COMPARISON_REQUEST'    // So sánh các phòng
+  | 'VIEWING_REQUEST'
   | 'ROOM_DETAIL_REQUEST'   // Xem chi tiết phòng cụ thể
   | 'ROOM_SEARCH';
 
@@ -98,6 +99,7 @@ export function detectIntent(text: string): UserIntent {
   if (/chỉ đường|tìm đường|đường đi (?:đến|tới)|dẫn đường|tọa độ|vị trí gps|bản đồ|google maps|nằm ở đâu|chi duong|tim duong|dan duong/.test(lower)) return 'DIRECTIONS_REQUEST';
   if (/so sánh|so sanh|phòng nào tốt hơn|phong nao tot hon|nên chọn phòng nào|nen chon phong nao|phòng nào hơn|khác nhau thế nào/.test(lower)) return 'COMPARISON_REQUEST';
   if (/cho (?:tôi )?xem ảnh|xem ảnh phòng|cho xem phòng|xem chi tiết|phòng (?:đầu tiên|thứ \d+|thứ (?:nhất|hai|ba)|số \d+)|phòng này.*(?:có|không)|(?:có|giá|tiền cọc).*phòng này/.test(lower)) return 'ROOM_DETAIL_REQUEST';
+  if (/dat lich xem phong|hen xem phong|muon xem phong|lich xem phong/.test(ascii)) return 'VIEWING_REQUEST';
   // A question asking for any room with a feature is a search. The room-specific
   // wording above intentionally wins for "phòng này có ... không?".
   if (/(?:co\s+)?(?:phong|tro)\s+nao\b.*\b(?:co|can|phai co|uu tien)\b|\bphong nao\s+(?:co|can|phai co)\b/.test(ascii)) return 'ROOM_SEARCH';
@@ -106,13 +108,14 @@ export function detectIntent(text: string): UserIntent {
   if (/làm (?:nó )?tốt hơn|chưa ưng|không ưng|phòng (?:tốt|xịn|đẹp) hơn|chất lượng hơn|cao cấp hơn|gợi ý lại|đổi phòng khác|xem căn khác/.test(lower)) return 'IMPROVE_REQUEST';
   if (/ai (?:không tốt|dở|kém)|dở quá|kém quá|chưa hài lòng|sai rồi|không đúng ý/.test(lower)) return 'FEEDBACK_COMPLAINT';
   if (!isBudgetStatement(ascii) && /chi phí|giá điện nước|giá trọ trung bình|bao nhiêu tiền một tháng|tính tiền|tính chi phí/.test(lower) && !/(?:tìm|lọc|cho xem).*phòng/.test(lower)) return 'PRICE_ADVICE';
+  if (/(?:coc|dat coc|dong coc).*(?:thang dau|tien thue)|(?:thang dau|tien thue).*(?:coc|dat coc)/.test(ascii) && /(?:phong nao|tim|phu hop|co phong)/.test(ascii)) return 'ROOM_SEARCH';
   if (/thủ tục|hợp đồng|giấy tờ|tạm trú|lưu ý khi thuê|kinh nghiệm thuê|bị lừa|lừa đảo|quy trình thuê|(?:thuê phòng|thuê trọ).*cần.*(?:gì|chuẩn bị)|(?:tiền|đặt) cọc/.test(lower) && !/(?:tìm|lọc).*phòng/.test(lower)) return 'PROCEDURE_INQUIRY';
   if (/nên ở khu nào|khu nào an ninh|khu nào gần trường|(?:tư vấn|thế nào).*(?:z115|tân thịnh)|ở đâu thuận tiện/.test(lower)) return 'LOCATION_INQUIRY';
   if (/\b(?:50|100|150|200|300)k\b|ít tiền|ngân sách hẹp|ngân sách thấp/.test(lower) && /thuê|được|phòng nào|có đủ|thue|duoc|phong nao/.test(lower) && !/\/(?:tháng|ngày|thang|ngay)|theo (?:tháng|ngày|thang|ngay)|mỗi (?:tháng|ngày|thang|ngay)/.test(lower)) return 'BUDGET_INQUIRY';
   const declinedSearch = /(?:khong|chua)\s+(?:(?:can|muon)\s+)?(?:tim|loc|thue)(?:\s+kiem)?\s+(?:phong|tro)/.test(ascii);
   const explanatoryQuestion = /^(?:(?:ban|cho toi|cho minh)\s+)?(?:giai thich|huong dan|cach|tai sao|vi sao)|la gi|nghia la gi|hoat dong (?:ra sao|the nao|nhu the nao)/.test(ascii);
   if (!declinedSearch && !explanatoryQuestion && (
-    /(?:tim|loc).*(?:phong|tro)|(?:can|muon)\s+(?:(?:thue|tim)\s+)?(?:mot\s+)?(?:phong|tro)|^(?:toi |minh |em )?(?:thue|tim) (?:phong|tro)|(?:ictu|tnut|cntt|tump|tnue|tueba|tuaf|samsung).*\d/.test(ascii)
+    /(?:tim|loc).*(?:phong|tro)|(?:can|muon)\s+(?:(?:thue|tim|o)\s+)?(?:(?:mot|khu)\s+)?(?:phong|tro|khu)|^(?:toi |minh |em )?(?:thue|tim) (?:phong|tro)|(?:ictu|tnut|cntt|tump|tnue|tueba|tuaf|samsung).*\d/.test(ascii)
   )) return 'ROOM_SEARCH';
   if (/^(?:chào(?: bạn| em| anh| bot| ad)?|xin chào(?: bạn)?|hello(?: bot)?|hi|hey|alo)[!.\s]*$/.test(lower)) return 'GREETING';
   if (/buồn|chán quá|bạn là ai|bạn tên gì|bạn có thể làm gì|bạn làm được gì|hôm nay thế nào|thời tiết|kể chuyện|tâm sự|^(?:ok )?cảm ơn|^thanks|^thank you/.test(lower)) return 'GENERAL_CONVERSATION';
@@ -144,7 +147,7 @@ export function parseVietnameseQuery(
   const intent = detectIntent(text);
 
   if (/tim moi|bat dau lai|xoa het tieu chi/.test(ascii)) existingContext = {};
-  const query: StructuredQuery = {
+  let query: StructuredQuery = {
     ...existingContext,
     is_out_of_scope: false,
     out_of_scope_message: undefined,
@@ -162,6 +165,11 @@ export function parseVietnameseQuery(
   };
 
   query.near_location = findLandmark(ascii) ?? query.near_location;
+  if (/\bkhu tan thinh\b/.test(ascii)) query = clearAiFilter(query, { field: 'near_location' });
+  if (/khong can gan (?:ictu|tnut|tump|tnue|tueba|tuaf|samsung)(?: nua)?/.test(ascii)) {
+    query = clearAiFilter(query, { field: 'near_location' });
+  }
+  if (/gan nhat/.test(ascii)) query.sort_preference = 'nearest';
 
   // 2. Price Parsing (supports shorthand like 3000k, 3.000k, 2 củ 5, 15 lít, 8 xị, 2tr5 quay đầu, 1tr5-2tr5, unaccented, and extreme troll values like 0 đồng / 100 triệu / 1 tỷ)
   const parsePriceToken = parseVietnamesePriceToken;
@@ -356,7 +364,7 @@ export function parseVietnameseQuery(
     query.max_distance_km = 0.8;
     query.distance_unlimited = false;
     query.sort_preference = 'nearest';
-  } else if (/gan nhat|gan hon/.test(ascii)) {
+  } else if (/gan nhat|gan (?:truong )?nhat|gan hon/.test(ascii)) {
     query.sort_preference = 'nearest';
   } else if (/\bgan\b/.test(ascii) && query.max_distance_km === undefined && !query.distance_unlimited) {
     query.max_distance_km = 3;
@@ -376,8 +384,10 @@ export function parseVietnameseQuery(
     const modifiers = [...prefix.matchAll(/khong can|bo(?: tieu chi| yeu cau)?|khong yeu cau|khong co|khong muon|loai tru|uu tien|thich|neu co|phai co|them|co/g)];
     const modifier = modifiers.at(-1)?.[0] || '';
     const remove = /^(?:khong can|bo(?: tieu chi| yeu cau)?|khong yeu cau)$/.test(modifier);
-    const exclude = /^(?:khong co|khong muon|loai tru)$/.test(modifier) && code !== 'free_hours';
-    const prefer = /^(?:uu tien|thich|neu co)$/.test(modifier);
+    const clause = ascii.slice(Math.max(0, position - 48), position);
+    const exclude = (/(?:khong muon|khong co|loai tru) (?:phong )?(?:co )?$/.test(clause) || /khong muon (?:phong )?co/.test(clause)) && code !== 'free_hours';
+    const suffix = ascii.slice(position + matched[0].length, position + matched[0].length + 32);
+    const prefer = /^(?:uu tien|thich|neu co)$/.test(modifier) || /(?:uu tien|thich|neu co)\s*$/.test(clause) || /^\s*(?:neu duoc|neu co the)\b/.test(suffix);
     query.amenities = query.amenities.filter(item => item !== code);
     query.excluded_amenities = query.excluded_amenities.filter(item => item !== code);
     query.preferred_amenities = query.preferred_amenities.filter(item => item !== code);
@@ -389,7 +399,10 @@ export function parseVietnameseQuery(
   }
 
   // 6. Room Type (accented & unaccented)
-  if (ascii.includes('ky tuc xa') || ascii.includes('ktx') || ascii.includes('giuong tang')) {
+  if (/(?:khong muon|khong o|khong chon|loai tru) (?:o )?(?:ky tuc xa|ktx)/.test(ascii)) {
+    if (/chi muon (?:phong tro )?(?:khep kin|tro khep kin)|chi can (?:phong tro )?(?:khep kin|tro khep kin)/.test(ascii)) query.room_type = 'tro_khep_kin';
+    else delete query.room_type;
+  } else if (ascii.includes('ky tuc xa') || ascii.includes('ktx') || ascii.includes('giuong tang')) {
     query.room_type = 'ktx';
   } else if (ascii.includes('chung cu mini') || ascii.includes('studio') || ascii.includes('ccmn')) {
     query.room_type = 'chung_cu_mini';
@@ -418,8 +431,9 @@ export function parseVietnameseQuery(
   const rentOnly = newBudget || excludesUtilities || /tien thue|gia thue|tien phong/.test(ascii);
   const perPerson = /moi nguoi|\/\s*nguoi/.test(ascii);
   const totalBudget = /tong|(?:ca|gom|tinh) dien nuoc/.test(ascii) && !excludesUtilities;
-  if (explicitPrice && (totalBudget || perPerson || (existingContext.budget_scope && existingContext.budget_scope !== 'rent' && !rentOnly))) {
-    query.budget_scope = perPerson ? 'per_person' : totalBudget ? 'total' : existingContext.budget_scope || 'total';
+  const initialBudget = /(?:tien )?coc/.test(ascii) && /thang dau/.test(ascii);
+  if (explicitPrice && (initialBudget || totalBudget || perPerson || (existingContext.budget_scope && existingContext.budget_scope !== 'rent' && !rentOnly))) {
+    query.budget_scope = initialBudget ? 'initial' : perPerson ? 'per_person' : totalBudget ? 'total' : existingContext.budget_scope || 'total';
     query.monthly_budget = query.max_price;
     query.budget_strict = query._price_strict_lt;
     query.max_price = existingContext.max_price;
@@ -1195,6 +1209,11 @@ async function respondToChat(
     requestText = `Tìm phòng tại ${userText}`;
   }
   const normalized = normalizeConversationText(userText);
+  if (sessionContext.selected_room_id && /\b\d+(?:[.,]\d+)?\s*(?:kwh|so dien)\b/.test(normalized)
+    && history.some(message => message.role === 'assistant' && /tong uoc tinh|tong chi phi/.test(normalizeConversationText(message.content)))) {
+    requestText = `Tính tổng chi phí ${userText}`;
+    query = parseVietnameseQuery(userText, query);
+  }
   let intent = clearFilter ? 'ROOM_SEARCH' as UserIntent : detectIntent(requestText);
   let comparison = sessionContext.comparison;
   if (forcedRoomId) {
@@ -1236,6 +1255,16 @@ async function respondToChat(
     pending_question: pending,
     comparison,
   });
+  if (intent === 'VIEWING_REQUEST') {
+    const targetId = sessionContext.selected_room_id || (snapshots.length === 1 ? snapshots[0].id : undefined);
+    const room = targetId ? await getRoomById(targetId) : null;
+    if (!room || room.status !== 'available' || room.province !== 'Thái Nguyên') {
+      pending = { kind: 'room', request: 'Bạn muốn đặt lịch xem phòng vào ngày mai' };
+      return response('Bạn muốn xem phòng nào? Gửi mình tên hoặc số thứ tự phòng trong danh sách nhé. Mình chưa thể xác nhận lịch hẹn thay chủ trọ.');
+    }
+    const contact = room.owner_phone ? ` Bạn có thể liên hệ chủ trọ theo số ${room.owner_phone} để hẹn giờ.` : ' Tin đăng chưa có số liên hệ công khai; bạn có thể mở chi tiết phòng để xem các cách liên hệ hiện có.';
+    return { ...response(`Mình chưa thể đặt lịch trực tiếp. Bạn muốn xem **${room.title}** vào ngày mai; hãy xác nhận giờ với chủ trọ.${contact}`, [evaluateAiRoom(room, query, undefined)]), selected_room_id: room.id };
+  }
   const addedPeople = !action ? additionalPeopleCount(userText) : undefined;
   let occupancyConfirmation = peopleReply(userText);
   if (addedPeople !== undefined) {
@@ -1244,7 +1273,7 @@ async function respondToChat(
       pending = { kind: 'people' };
       return response('Bạn muốn tìm phòng cho tổng cộng mấy người?');
     }
-    occupancyConfirmation = query.people + addedPeople;
+    occupancyConfirmation = Math.max(1, query.people + addedPeople);
     requestText = `${occupancyConfirmation} người`;
   }
   if (/^(?:huy|bo qua|thoi|huy cau hoi)$/.test(normalized)) {
@@ -1255,6 +1284,11 @@ async function respondToChat(
   if (intent === 'ROOM_SEARCH' && !clearFilter && (group || (!query.near_location && /^(?:gan hon|gan nhat)$/.test(normalized)))) {
     if (pending?.kind !== 'comparison_location') pending = { kind: 'location' };
     return response('Bạn muốn ở gần ' + (group?.label ?? 'địa điểm') + ' nào ở Thái Nguyên để mình lọc theo khoảng cách?');
+  }
+  if (intent === 'ROOM_SEARCH' && /\bkhu tan thinh\b/.test(normalized)) {
+    query = clearAiFilter(query, { field: 'near_location' });
+    pending = { kind: 'location' };
+    return response('Mình đã bỏ mốc ICTU cũ. Dữ liệu tìm kiếm dùng các địa điểm/trường được hỗ trợ làm mốc; “khu Tân Thịnh” chưa có mốc khu vực riêng để lọc chính xác. Bạn muốn chọn trường hoặc địa điểm nào gần đó?');
   }
   if (pending?.kind === 'action') {
     const original = pending.request;
@@ -1371,7 +1405,9 @@ async function respondToChat(
     pending = undefined;
     comparison = undefined;
     if (intent === 'ROOM_DETAIL_REQUEST') {
-      let reply = answerRoomFact(requestText, room, parseVietnameseQuery(requestText, query));
+      const factText = sessionContext.selected_room_id === room.id && /\b\d+(?:[.,]\d+)?\s*(?:kwh|so dien)\b/.test(normalized)
+        ? `Tính tổng chi phí ${userText}` : requestText;
+      let reply = answerRoomFact(factText, room, parseVietnameseQuery(userText, query));
       if (!reply) reply = generateArticulateVietnameseReply(`Xem chi tiết phòng. ${requestText}`, query, [room]);
       return { ...response(reply, [room]), selected_room_id: room.id };
     }
@@ -1432,6 +1468,26 @@ async function respondToChat(
   }
   if (pending?.kind === 'rental_period') return response('Bạn muốn thuê theo ngày hay theo tháng nè?');
   const result = await searchRooms(clearFilter ? '' : requestText, query, history);
+  const criteriaText = normalizeConversationText(requestText);
+  const descriptionChecks: Array<{ label: string; asked: boolean; evidence: RegExp }> = [
+    { label: 'gác xép/gác lửng', asked: /gac xep|gac lung/.test(criteriaText), evidence: /gac xep|gac lung/i },
+    { label: 'yên tĩnh', asked: /yen tinh|it on|khong on ao/.test(criteriaText), evidence: /yen tinh|it on|khong on ao/i },
+    { label: 'an ninh', asked: /an ninh|bao mat|an toan/.test(criteriaText), evidence: /an ninh|bao mat|an toan/i },
+    { label: 'không bị ngập', asked: /khong (?:bi )?ngap/.test(criteriaText), evidence: /khong (?:bi )?ngap/i },
+  ].filter(item => item.asked);
+  if (descriptionChecks.length) {
+    const filtered = result.rooms.filter(room => descriptionChecks.every(check => check.evidence.test(room.description || '')));
+    if (!filtered.length) {
+      result.rooms = [];
+      result.suggest_rooms = [];
+      result.total_matched = 0;
+      result.reply_text = `Mình chưa tìm thấy tin nào có mô tả xác nhận ${descriptionChecks.map(item => item.label).join(', ')}. Dữ liệu hiện có chưa đủ để xác minh các điều kiện này, nên mình không thể lọc hoặc khẳng định phòng đáp ứng. Bạn nên hỏi chủ trọ trực tiếp.`;
+    } else {
+      result.rooms = filtered.map(room => ({ ...room, match_reasons: [...room.match_reasons, ...descriptionChecks.map(item => `Theo mô tả tin đăng: ${item.label}`)] }));
+      result.total_matched = filtered.length;
+      result.reply_text += `\n\nMình chỉ giữ các tin có đề cập ${descriptionChecks.map(item => item.label).join(', ')} trong mô tả; đây là thông tin trên tin đăng, bạn nên xác nhận lại với chủ trọ.`;
+    }
+  }
   const isTroll = 'troll_actions' in result && Boolean(result.troll_actions);
   const next = result.structured_query;
   if (occupancyConfirmation !== undefined && next.people === occupancyConfirmation) {

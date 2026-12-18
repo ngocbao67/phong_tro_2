@@ -31,7 +31,7 @@ export function validateExtractedQuery(value: unknown, context: Partial<Structur
   const enums = {
     near_location: Object.keys(landmarkLabels),
     room_type: ['ktx', 'tro_khep_kin', 'chung_cu_mini', 'nha_nguyen_can', 'homestay'],
-    gender: ['male', 'female'], budget_scope: ['rent', 'total', 'per_person'],
+    gender: ['male', 'female'], budget_scope: ['rent', 'total', 'per_person', 'initial'],
     rental_period: ['month', 'day'],
     sort_preference: ['best_match', 'cheapest', 'nearest', 'highest_quality'],
   };
@@ -126,8 +126,8 @@ export function evaluateAiRoom(room: Room, query: StructuredQuery, location?: Lo
   if (query.people && room.max_people < query.people) unmet.push(`Tối đa ${room.max_people} người, cần ${query.people} người`);
   if (query.gender && room.gender_requirement !== 'all' && room.gender_requirement !== `${query.gender}_only`) unmet.push('Không phù hợp yêu cầu giới tính');
   if (query.monthly_budget !== undefined) {
-    const amount = query.budget_scope === 'per_person' ? costs.per_person : costs.total;
-    if (query.budget_strict ? amount >= query.monthly_budget : amount > query.monthly_budget) unmet.push(`Tổng ước tính ${money(amount)}${query.budget_scope === 'per_person' ? '/người' : '/phòng'}, ngân sách ${query.budget_strict ? '<' : '≤'} ${money(query.monthly_budget)}`);
+    const amount = query.budget_scope === 'per_person' ? costs.per_person : query.budget_scope === 'initial' ? costs.total + costs.deposit : costs.total;
+    if (query.budget_strict ? amount >= query.monthly_budget : amount > query.monthly_budget) unmet.push(`${query.budget_scope === 'initial' ? 'Chi phí ban đầu ước tính' : 'Tổng ước tính'} ${money(amount)}${query.budget_scope === 'per_person' ? '/người' : '/phòng'}, ngân sách ${query.budget_strict ? '<' : '≤'} ${money(query.monthly_budget)}`);
   }
   if (query.max_price !== undefined && !unmet.some(item => item.startsWith('Giá thuê'))) reasons.push('Giá thuê trong ngân sách');
   if (query.people && room.max_people >= query.people) reasons.push(`Đủ sức chứa ${query.people} người`);
@@ -167,8 +167,9 @@ export function searchReply(query: StructuredQuery, rooms: AiRoom[], suggestions
     ? `Mình tìm thấy **${total} phòng**${area}`
     : `Mình chưa tìm thấy phòng${area} đáp ứng đủ các tiêu chí`;
   if (query.monthly_budget !== undefined) {
-    const scope = query.budget_scope === 'per_person' ? 'mỗi người' : 'cả phòng';
-    reply += ` với tổng chi phí ước tính cho ${scope} ${query.budget_strict ? 'dưới' : 'tối đa'} **${price(query.monthly_budget)}**.`;
+    const scope = query.budget_scope === 'per_person' ? 'mỗi người' : query.budget_scope === 'initial' ? 'ban đầu (tháng đầu + cọc)' : 'cả phòng';
+    reply += ` với ${query.budget_scope === 'initial' ? 'ngân sách' : 'tổng chi phí ước tính'} ${scope} ${query.budget_strict ? 'dưới' : 'tối đa'} **${price(query.monthly_budget)}**.`;
+    if (query.budget_scope === 'initial') reply += ' Ước tính gồm tiền thuê tháng đầu, điện nước/dịch vụ theo dữ liệu tin và tiền cọc; khoản thu ban đầu chưa được ghi trên tin chưa thể tính.';
   } else if (query.max_price !== undefined) {
     reply += ` với giá thuê ${query._price_strict_lt ? 'dưới' : 'tối đa'} **${price(query.max_price)}**, chưa gồm điện nước.`;
   } else reply += total ? ' phù hợp với bạn.' : ' của bạn.';
