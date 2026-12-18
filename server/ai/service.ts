@@ -853,6 +853,15 @@ const CANDIDATE_GEMINI_MODELS = [
   'gemini-2.5-flash',
 ];
 
+// Gemini rejects explicitly configured HTTP deadlines below 10 seconds with
+// INVALID_ARGUMENT. Keep the provider timeout inside the request budget, and
+// skip the provider call when too little budget remains to satisfy that limit.
+export function getGeminiRequestTimeoutMs(): number {
+  const timeoutMs = remainingAiTime(15000);
+  if (timeoutMs < 10000) throw new Error('AI request deadline exceeded');
+  return timeoutMs;
+}
+
 /**
  * Robust LLM caller supporting apihnq (default, OpenAI-compatible) and gemini (fallback option).
  */
@@ -913,7 +922,8 @@ async function callLanguageModel(
   let streamed = false;
   for (const model of CANDIDATE_GEMINI_MODELS.slice(0, 2)) {
     try {
-      const config: any = { httpOptions: { timeout: remainingAiTime(8000), retryOptions: { attempts: 1 } }, abortSignal: AbortSignal.timeout(remainingAiTime(8000)) };
+      const timeoutMs = getGeminiRequestTimeoutMs();
+      const config: any = { httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } }, abortSignal: AbortSignal.timeout(timeoutMs) };
       if (systemInstruction) {
         config.systemInstruction = systemInstruction;
       }

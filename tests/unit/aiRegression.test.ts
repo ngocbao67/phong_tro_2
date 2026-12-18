@@ -1274,6 +1274,25 @@ test('provider output rejects invalid shapes, codes and ranges', () => {
   assert.equal(value._price_strict_lt, true);
 });
 
+test('Gemini request timeout respects the provider minimum without exceeding the AI deadline', async () => {
+  const previousTimeout = process.env.AI_REQUEST_TIMEOUT_MS;
+  try {
+    process.env.AI_REQUEST_TIMEOUT_MS = '12000';
+    await withAiDeadline(async () => {
+      const timeout = service.getGeminiRequestTimeoutMs();
+      assert.ok(timeout >= 10000 && timeout <= 12000);
+    });
+
+    process.env.AI_REQUEST_TIMEOUT_MS = '9000';
+    await withAiDeadline(async () => {
+      assert.throws(service.getGeminiRequestTimeoutMs, /deadline/);
+    });
+  } finally {
+    if (previousTimeout === undefined) delete process.env.AI_REQUEST_TIMEOUT_MS;
+    else process.env.AI_REQUEST_TIMEOUT_MS = previousTimeout;
+  }
+});
+
 test('mock provider enforces total timeout, model cap, auth stop and invalid JSON fallback', async () => {
   let mode = 'invalid';
   let calls = 0;
