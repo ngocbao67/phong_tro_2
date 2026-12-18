@@ -167,7 +167,7 @@ Hệ thống kết hợp mô hình Google Gemini và Bộ lọc cấu trúc (Rul
 
 ## 6. PHÂN QUYỀN TÀI KHOẢN & TÀI KHOẢN DEMO
 
-Các tài khoản bên dưới chỉ dành cho môi trường local/test. Bản Render Free đặt `RENDER_DEMO=true`, thay thông tin seed bằng dữ liệu mẫu ẩn danh và khóa đăng nhập bằng mật khẩu ngẫu nhiên; hãy đăng ký tài khoản mới để thử luồng đăng nhập trên demo.
+Các tài khoản bên dưới chỉ dành cho môi trường local/test. Bản Render Free đặt `RENDER_DEMO=true`, thay thông tin seed bằng dữ liệu mẫu ẩn danh và khóa đăng nhập bằng mật khẩu ngẫu nhiên. Để tạo admin/chủ trọ demo, hãy cấu hình email và mật khẩu riêng qua biến môi trường Render `DEMO_ADMIN_*` và `DEMO_OWNER_*`; đăng ký công khai chỉ tạo tài khoản người thuê.
 
 | Vai trò | Email | Mật khẩu | Chức năng chính |
 | :--- | :--- | :--- | :--- |

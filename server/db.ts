@@ -5,6 +5,7 @@ import path from 'path';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
+import { normalizeEmail, validPassword } from './auth/validation.js';
 
 dotenv.config();
 
@@ -811,6 +812,52 @@ function seedInitialData(sqlite: DatabaseSync): void {
   }
 }
 
+function configureRenderDemoAccounts(sqlite: DatabaseSync): void {
+  if (process.env.RENDER_DEMO !== 'true') return;
+
+  const accounts = [
+    { id: 'u-admin-1', role: 'ADMIN', name: 'Quản trị viên demo', prefix: 'DEMO_ADMIN' },
+    { id: 'u-owner-1', role: 'OWNER', name: 'Chủ trọ demo', prefix: 'DEMO_OWNER' },
+  ] as const;
+  const configured = accounts.flatMap((account) => {
+    const rawEmail = process.env[`${account.prefix}_EMAIL`]?.trim() || '';
+    const password = process.env[`${account.prefix}_PASSWORD`] || '';
+    if (!rawEmail && !password) return [];
+    const email = normalizeEmail(rawEmail);
+    if (!email || !password || password.length < 12 || !validPassword(password)) {
+      throw new Error(`${account.prefix} requires a valid email and a strong password (12+ characters).`);
+    }
+    return [{ ...account, email, password }];
+  });
+  if (!configured.length) return;
+
+  sqlite.exec('BEGIN IMMEDIATE');
+  try {
+    const now = nowIso();
+    for (const account of configured) {
+      const existing = sqlite.prepare('SELECT id FROM users WHERE LOWER(TRIM(email)) = ?').get(account.email) as { id: string } | undefined;
+      if (existing && existing.id !== account.id) {
+        throw new Error(`${account.prefix} email is already used by another account.`);
+      }
+      const passwordHash = bcrypt.hashSync(account.password, 10);
+      const result = sqlite.prepare(
+        `UPDATE users SET full_name = ?, email = ?, phone = '', password_hash = ?, role = ?, status = 'active', updated_at = ? WHERE id = ?`
+      ).run(account.name, account.email, passwordHash, account.role, now, account.id);
+      if (Number(result.changes) === 0) {
+        sqlite.prepare(
+          `INSERT INTO users (id, full_name, email, phone, password_hash, avatar, role, status, created_at, updated_at)
+           VALUES (?, ?, ?, '', ?, '', ?, 'active', ?, ?)`
+        ).run(account.id, account.name, account.email, passwordHash, account.role, now, now);
+      }
+    }
+    sqlite.exec('COMMIT');
+    console.log('✅ [Database] Render demo role accounts configured (email and password values hidden).');
+  } catch (error) {
+    sqlite.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 function migrateAuth(sqlite: DatabaseSync): void {
   if (sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'users_email_normalized'").get()) return;
   const conflicts = sqlite.prepare('SELECT LOWER(TRIM(email)) FROM users GROUP BY LOWER(TRIM(email)) HAVING COUNT(*) > 1').all();
@@ -835,6 +882,7 @@ export async function ensureDatabaseConnection(): Promise<void> {
   initSchema(sqlite);
   migrateAuth(sqlite);
   seedInitialData(sqlite);
+  configureRenderDemoAccounts(sqlite);
   await refreshStaticData();
   isDatabaseInitialized = true;
   console.log(`✅ [Database] SQLite ready at ${getSqliteDbPath()}`);

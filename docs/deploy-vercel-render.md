@@ -4,7 +4,7 @@ The frontend and API are deployed separately. Browser requests stay on the Verce
 
 ## Persistent storage and existing data
 
-The demo Blueprint uses Render Free without a persistent disk. SQLite uses `/tmp/phongtro-demo.sqlite`, and uploads use `/tmp/phongtro-demo-uploads`. Render's free filesystem is ephemeral: the demo database and uploaded files can disappear after a restart, spin-down, or redeploy. On a fresh filesystem, startup creates the schema and seeds the bundled sample locations, amenities, and rooms. Demo seed accounts use invalid email domains, blank phone numbers, and random unshared passwords. Use only sample data in this environment; never import the local database or real user uploads. This keeps SQLite and does not migrate the database engine.
+The demo Blueprint uses Render Free without a persistent disk. SQLite uses `/tmp/phongtro-demo.sqlite`, and uploads use `/tmp/phongtro-demo-uploads`. Render's free filesystem is ephemeral: the demo database and uploaded files can disappear after a restart, spin-down, or redeploy. On a fresh filesystem, startup creates the schema and seeds the bundled sample locations, amenities, and rooms. Demo seed accounts use invalid email domains, blank phone numbers, and random unshared passwords. Optional admin and owner demo accounts can be provisioned by setting the four `DEMO_*_EMAIL` and `DEMO_*_PASSWORD` environment variables in Render; those values are applied to the database at startup and never belong in GitHub. Use only sample data in this environment; never import the local database or real user uploads. This keeps SQLite and does not migrate the database engine.
 
 The demo deploy does not copy the workspace's `data/` or `uploads/` to Render. Do not transfer real records or uploads to this demo. Since its storage is temporary, use it only for testing; do not rely on accounts, chats, rooms, or uploaded images surviving a restart or redeploy.
 
@@ -14,8 +14,9 @@ For a later production deployment, persistent storage or a managed database will
 
 1. Push the reviewed source to a GitHub repository. The root `render.yaml` declares a Node 24 API-only Free web service, `/api/health` health check, temporary SQLite and uploads paths, and a generated JWT secret.
 2. In Render, create a Blueprint from that repository. Set `APP_ORIGIN` to the Vercel production origin when prompted. Render generates `JWT_SECRET`; enter AI provider keys in the Render Dashboard if needed for LLM features. Never put them in the repository or Vercel.
-3. If Render cannot allocate the requested service name, note the actual `onrender.com` hostname and update the two Render destinations in `vercel.json` before deploying the frontend.
-4. Confirm the Render service starts on its injected `PORT` and binds `0.0.0.0`. Check `/api/health`; it must report `status: healthy` and `db_connected: true` before routing production traffic.
+3. To provision admin and owner demo logins, set `DEMO_ADMIN_EMAIL`, `DEMO_ADMIN_PASSWORD`, `DEMO_OWNER_EMAIL`, and `DEMO_OWNER_PASSWORD` together in the service's Environment settings, then save and redeploy. Use distinct emails and strong passwords of at least 12 characters. Do not send passwords in chat. The startup process updates only the bundled demo seed accounts and rejects email collisions with other users.
+4. If Render cannot allocate the requested service name, note the actual `onrender.com` hostname and update the two Render destinations in `vercel.json` before deploying the frontend.
+5. Confirm the Render service starts on its injected `PORT` and binds `0.0.0.0`. Check `/api/health`; it must report `status: healthy` and `db_connected: true` before routing production traffic.
 
 ## Vercel setup
 
