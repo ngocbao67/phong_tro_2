@@ -11,6 +11,7 @@ node_modules
 data
 uploads
 server
+render.yaml
 tests
 test-results
 playwright-report
