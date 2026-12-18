@@ -1,0 +1,28 @@
+# Node 24 LTS is used by the Express backend and Vite build.
+
+# Dependencies and generated output
+node_modules/
+dist/
+coverage/
+*.log
+
+# Secrets and local environment files
+.env
+.env.*
+!.env.example
+
+# Runtime data: never commit databases, WAL files, backups or uploaded images
+data/
+uploads/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.bak
+*.backup
+
+# Hosting metadata and test output
+.vercel/
+.render/
+test-results/
+playwright-report/

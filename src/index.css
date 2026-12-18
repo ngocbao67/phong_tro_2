@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    scroll-behavior: smooth;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.panel-enter {
+  animation: panel-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Leaflet map fixups */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  font-family: inherit;
+}
+
+.custom-school-marker,
+.custom-room-marker {
+  background: transparent;
+  border: none;
+}
+
+/* Custom scrollbar for modern feel */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Animated Robot assistant button */
+@keyframes robot-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes robot-head {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes robot-blink {
+  0%, 42%, 47%, 90%, 95%, 100% {
+    transform: scaleY(1);
+  }
+  44.5%, 92.5% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes robot-look {
+  0%, 35%, 100% {
+    transform: translateX(0px);
+  }
+  45%, 60% {
+    transform: translateX(1.6px);
+  }
+  70%, 85% {
+    transform: translateX(-1.6px);
+  }
+}
+
+@keyframes robot-antenna {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes robot-wave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(-28deg);
+  }
+  30% {
+    transform: rotate(14deg);
+  }
+  45% {
+    transform: rotate(-24deg);
+  }
+  60% {
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes robot-core {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes robot-signal {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+.animate-robot-float {
+  animation: robot-float 2.6s ease-in-out infinite;
+}
+
+.animate-robot-head {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: robot-head 3.8s ease-in-out infinite;
+}
+
+.animate-robot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-blink 4s ease-in-out infinite;
+}
+
+.animate-robot-look {
+  animation: robot-look 5.2s ease-in-out infinite;
+}
+
+.animate-robot-antenna {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: robot-antenna 2.1s ease-in-out infinite;
+}
+
+.animate-robot-wave {
+  transform-box: fill-box;
+  transform-origin: 20% 80%;
+  animation: robot-wave 2.4s ease-in-out infinite;
+}
+
+.animate-robot-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-core 1.8s ease-in-out infinite;
+}
+
+.animate-robot-signal {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-signal 2s ease-out infinite;
+}
+
+/* Shimmer skeleton effect */
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #f1f5f9 25%,
+    #e2e8f0 50%,
+    #f1f5f9 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Scroll-triggered reveal animations */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

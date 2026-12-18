@@ -1,0 +1,42 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import express from 'express';
+process.env.NODE_ENV = 'test';
+process.env.PORT = '3199';
+process.env.APP_ORIGIN = 'http://127.0.0.1:3199';
+process.env.SQLITE_DB_PATH = path.join(mkdtempSync(path.join(tmpdir(), 'phongtro-browser-')), 'test.sqlite');
+process.env.JWT_SECRET = 'browser-test-secret';
+process.env.API_HNQ_KEY = 'mock-only';
+process.env.API_HNQ_MODEL = 'test-model';
+process.env.LLM_PROVIDER = 'apihnq';
+process.env.SUPABASE_SERVICE_ROLE_KEY = '';
+process.env.SERVE_DIST = 'false';
+const provider = express(); provider.use(express.json());
+let mode = 'stream';
+provider.get('/models', (_req, res) => res.json({ data: [{ id: 'test-model' }] }));
+provider.post('/chat/completions', async (req, res) => {
+  if (req.body.stream) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Bạn nên kiểm tra ' } }] })}\n\n`);
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (mode === 'broken') { res.end(); return; }
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'hợp đồng thuê trọ trước khi đặt cọc.' } }] })}\n\n`);
+    res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+  } else res.json({ choices: [{ message: { content: JSON.stringify({ ids: [] }) } }] });
+});
+const listener = provider.listen(0, '127.0.0.1');
+await new Promise<void>(resolve => listener.once('listening', resolve));
+process.env.API_HNQ_BASE_URL = `http://127.0.0.1:${(listener.address() as any).port}`;
+const { default: app } = await import('../../server/app.js');
+app.post('/__test/provider', (req, res) => { mode = req.body.mode; res.json({ ok: true }); });
+const { ensureDatabaseConnection, createRoom, createReport, createUser, getUserById } = await import('../../server/db.js');
+await ensureDatabaseConnection();
+await createRoom({ id: 'admin-review-room', owner_id: 'u-owner-1', title: 'Phòng cần kiểm duyệt kiểm thử', price: 2800000, area: 24, address: 'Quyết Thắng, Thái Nguyên', status: 'pending', electricity_price: 0, water_price: 0, internet_price: 0 });
+const { hashSync } = await import('bcryptjs');
+await createUser({ id: 'admin-test-user', full_name: 'Nguyễn Minh Kiểm Thử', email: 'moderation@example.com', password_hash: hashSync('Strong1', 10), role: 'USER' });
+for (let index = 0; index < 7; index++) await createReport({ user_id: 'admin-test-user', room_id: 'admin-review-room', reason: `Phản ánh kiểm thử ${index + 1}`, details: 'Nội dung báo cáo cần đọc đầy đủ.\nĐơn giá điện cần xác nhận lại với chủ trọ trước khi đặt cọc.' });
+const { createServer } = await import('vite');
+const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' });
+app.use(vite.middlewares);
+app.listen(3199, '127.0.0.1');

@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: phongtro-thai-nguyen-api
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run lint
+    startCommand: npm run start:api
+    healthCheckPath: /api/health
+    disk:
+      name: phongtro-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production
+      - key: API_ONLY
+        value: "true"
+      - key: SQLITE_DB_PATH
+        value: /var/data/phongtro.sqlite
+      - key: UPLOADS_DIR
+        value: /var/data/uploads
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_ORIGIN
+        sync: false
