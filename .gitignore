@@ -26,3 +26,4 @@ uploads/
 .render/
 test-results/
 playwright-report/
+.vercel
