@@ -106,9 +106,25 @@ test('natural Vietnamese occupancy, negation, nearest radius and initial budget 
   assert.deepEqual(parse('Có điều hòa nếu được').preferred_amenities, ['air_conditioner']);
   assert.equal(parse('Tìm phòng gần ICTU, tối đa 500m').max_distance_km, 0.5);
   assert.equal(parse('Tôi muốn ở gần trường nhất').sort_preference, 'nearest');
+  assert.equal(detectIntent('Tôi muốn ở gần trường nhất, cách tối đa 500m'), 'ROOM_SEARCH');
+  const nearest = parse('Tôi muốn ở gần trường nhất, cách tối đa 500m');
+  assert.equal(nearest.max_distance_km, 0.5);
+  assert.equal(nearest.sort_preference, 'nearest');
   const initial = parse('Tôi chỉ có 4 triệu để đóng cả tiền cọc và tháng đầu tiên. Có phòng nào phù hợp không?');
   assert.equal(initial.budget_scope, 'initial');
   assert.equal(initial.monthly_budget, 4_000_000);
+});
+
+test('multi-turn occupancy update keeps the previous ICTU and rent ceiling filters', async () => {
+  const first = await request('/api/ai/chat', { message: 'Tìm phòng gần ICTU dưới 2 triệu' });
+  assert.equal(first.data.structured_query.near_location, 'ICTU');
+  assert.equal(first.data.structured_query.max_price, 2_000_000);
+  const second = await request('/api/ai/chat', { message: 'Tôi ở cùng người yêu', session_id: first.data.session_id });
+  assert.equal(second.data.intent, 'ROOM_SEARCH');
+  assert.equal(second.data.structured_query.people, 2);
+  assert.equal(second.data.structured_query.near_location, 'ICTU');
+  assert.equal(second.data.structured_query.max_price, 2_000_000);
+  assert.match(second.data.reply_text, /2 người/);
 });
 
 test('cost follow-up retains selected room and recalculates a changed electricity amount', async () => {

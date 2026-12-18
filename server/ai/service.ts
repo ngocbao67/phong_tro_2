@@ -100,6 +100,7 @@ export function detectIntent(text: string): UserIntent {
   if (/so sánh|so sanh|phòng nào tốt hơn|phong nao tot hon|nên chọn phòng nào|nen chon phong nao|phòng nào hơn|khác nhau thế nào/.test(lower)) return 'COMPARISON_REQUEST';
   if (/cho (?:tôi )?xem ảnh|xem ảnh phòng|cho xem phòng|xem chi tiết|phòng (?:đầu tiên|thứ \d+|thứ (?:nhất|hai|ba)|số \d+)|phòng này.*(?:có|không)|(?:có|giá|tiền cọc).*phòng này/.test(lower)) return 'ROOM_DETAIL_REQUEST';
   if (/dat lich xem phong|hen xem phong|muon xem phong|lich xem phong/.test(ascii)) return 'VIEWING_REQUEST';
+  if (/\bgan (?:truong|dai hoc) nhat\b/.test(ascii) && /\b(?:cach|toi da|ban kinh|\d+\s*m)\b/.test(ascii)) return 'ROOM_SEARCH';
   // A question asking for any room with a feature is a search. The room-specific
   // wording above intentionally wins for "phòng này có ... không?".
   if (/(?:co\s+)?(?:phong|tro)\s+nao\b.*\b(?:co|can|phai co|uu tien)\b|\bphong nao\s+(?:co|can|phai co)\b/.test(ascii)) return 'ROOM_SEARCH';
@@ -369,6 +370,7 @@ export function parseVietnameseQuery(
   } else if (/\bgan\b/.test(ascii) && query.max_distance_km === undefined && !query.distance_unlimited) {
     query.max_distance_km = 3;
   }
+  if (/gan (?:truong )?nhat|gan nhat/.test(ascii)) query.sort_preference = 'nearest';
   const areaMin = ascii.match(/(?:tren|rong hon|toi thieu|lon hon|it nhat|rong)\s*(\d+(?:[.,]\d+)?)\s*(?:m2|met vuong)/);
   const areaMax = ascii.match(/(?:duoi|nho hon|toi da)\s*(\d+(?:[.,]\d+)?)\s*(?:m2|met vuong)/);
   if (areaMin) query.min_area = Number(areaMin[1].replace(',', '.'));
