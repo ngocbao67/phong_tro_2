@@ -4,16 +4,16 @@ The frontend and API are deployed separately. Browser requests stay on the Verce
 
 ## Persistent storage and existing data
 
-The backend Blueprint mounts a 1 GB Render Persistent Disk at `/var/data`. SQLite uses `/var/data/phongtro.sqlite`, and local uploads use `/var/data/uploads`. A Render disk is required: Render's default filesystem is ephemeral, and persistent disks are available only on paid web services. This configuration keeps SQLite; it does not migrate the database engine.
+The demo Blueprint uses Render Free without a persistent disk. SQLite uses `/tmp/phongtro-demo.sqlite`, and uploads use `/tmp/phongtro-demo-uploads`. Render's free filesystem is ephemeral: the demo database and uploaded files can disappear after a restart, spin-down, or redeploy. On a fresh filesystem, startup creates the schema and seeds the bundled sample locations, amenities, and rooms. Demo seed accounts use invalid email domains, blank phone numbers, and random unshared passwords. Use only sample data in this environment; never import the local database or real user uploads. This keeps SQLite and does not migrate the database engine.
 
-The deploy does not copy the workspace's `data/` or `uploads/` to Render. Do not point production at an empty database if the current local database contains records you need. Before cutover, create a consistent SQLite backup while writes are stopped, transfer it and any local upload files to the Render disk using the Render SSH/SFTP procedure, restore them while the API is stopped, then start the service and verify `/api/health`, room counts, and representative image URLs. Keep a second backup outside the repository and do not put it in GitHub, Vercel, or a build artifact. The app runs its auth migration on startup, so keep the generated `*.before-auth-*.sqlite` backup as well.
+The demo deploy does not copy the workspace's `data/` or `uploads/` to Render. Do not transfer real records or uploads to this demo. Since its storage is temporary, use it only for testing; do not rely on accounts, chats, rooms, or uploaded images surviving a restart or redeploy.
 
-Render disks are single-instance storage and require downtime during deploys; do not scale this SQLite service horizontally. For managed database or multi-instance hosting, a database migration is a separate project and requires explicit approval.
+For a later production deployment, persistent storage or a managed database will be needed. Any migration of the local database or change of database engine is a separate task and requires explicit approval.
 
 ## Render setup
 
-1. Push the reviewed source to a GitHub repository. The root `render.yaml` declares a Node 24 API-only web service, `/api/health` health check, SQLite path, upload path, generated JWT secret, and persistent disk.
-2. In Render, create a Blueprint from that repository and review the paid `starter` service and disk before confirming. Set `APP_ORIGIN` to the final Vercel production origin when prompted. Render generates `JWT_SECRET`; enter AI provider keys in the Render Dashboard after creation if you want LLM features. Never put them in the repository or Vercel.
+1. Push the reviewed source to a GitHub repository. The root `render.yaml` declares a Node 24 API-only Free web service, `/api/health` health check, temporary SQLite and uploads paths, and a generated JWT secret.
+2. In Render, create a Blueprint from that repository. Set `APP_ORIGIN` to the Vercel production origin when prompted. Render generates `JWT_SECRET`; enter AI provider keys in the Render Dashboard if needed for LLM features. Never put them in the repository or Vercel.
 3. If Render cannot allocate the requested service name, note the actual `onrender.com` hostname and update the two Render destinations in `vercel.json` before deploying the frontend.
 4. Confirm the Render service starts on its injected `PORT` and binds `0.0.0.0`. Check `/api/health`; it must report `status: healthy` and `db_connected: true` before routing production traffic.
 
@@ -28,4 +28,4 @@ Render disks are single-instance storage and require downtime during deploys; do
 
 Run `npm run lint`, `npm run test:ai`, and `npm run build` before pushing. After deployment, verify Vercel deep-link refresh, `GET /api/health`, room search, AI chat with a configured provider, SSE streaming, login/refresh/logout, room image upload/read, and admin endpoints with authorized credentials. A Vercel page loading by itself does not mean the full application is deployed.
 
-GitHub repository access, Render Blueprint creation (including the paid plan), and Vercel project import require your account login. Complete those steps in the provider dashboards or authenticated CLIs; never share passwords, API keys, OAuth tokens, or database backups in chat.
+GitHub repository access and Render Blueprint creation require your account login. Complete those steps in the provider dashboards or authenticated CLIs; never share passwords, API keys, OAuth tokens, or database backups in chat.

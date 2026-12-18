@@ -402,6 +402,7 @@ function initSchema(sqlite: DatabaseSync): void {
 }
 
 function seedInitialData(sqlite: DatabaseSync): void {
+  const renderDemoMode = process.env.RENDER_DEMO === 'true';
   const userCountRow = sqlite.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
   if (userCountRow && Number(userCountRow.count) > 0) {
     return;
@@ -419,10 +420,10 @@ function seedInitialData(sqlite: DatabaseSync): void {
     );
     insertUser.run(
       'u-admin-1',
-      'Quản trị viên Hệ thống Thái Nguyên',
-      'admin@example.com',
-      '0988111222',
-      bcrypt.hashSync('Admin@123', 10),
+      renderDemoMode ? 'Quản trị viên mẫu' : 'Quản trị viên Hệ thống Thái Nguyên',
+      renderDemoMode ? 'admin@demo.invalid' : 'admin@example.com',
+      renderDemoMode ? '' : '0988111222',
+      bcrypt.hashSync(renderDemoMode ? crypto.randomBytes(32).toString('base64url') : 'Admin@123', 10),
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
       'ADMIN',
       'active',
@@ -431,10 +432,10 @@ function seedInitialData(sqlite: DatabaseSync): void {
     );
     insertUser.run(
       'u-owner-1',
-      'Bác Nguyễn Văn Thành (Chủ trọ)',
-      'owner@example.com',
-      '0912345678',
-      bcrypt.hashSync('Owner@123', 10),
+      renderDemoMode ? 'Chủ trọ mẫu' : 'Bác Nguyễn Văn Thành (Chủ trọ)',
+      renderDemoMode ? 'owner@demo.invalid' : 'owner@example.com',
+      renderDemoMode ? '' : '0912345678',
+      bcrypt.hashSync(renderDemoMode ? crypto.randomBytes(32).toString('base64url') : 'Owner@123', 10),
       'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
       'OWNER',
       'active',
@@ -443,10 +444,10 @@ function seedInitialData(sqlite: DatabaseSync): void {
     );
     insertUser.run(
       'u-user-1',
-      'Trần Thị Mai Phương (Sinh viên)',
-      'user@example.com',
-      '0977889900',
-      bcrypt.hashSync('User@123', 10),
+      renderDemoMode ? 'Người thuê mẫu' : 'Trần Thị Mai Phương (Sinh viên)',
+      renderDemoMode ? 'tenant@demo.invalid' : 'user@example.com',
+      renderDemoMode ? '' : '0977889900',
+      bcrypt.hashSync(renderDemoMode ? crypto.randomBytes(32).toString('base64url') : 'User@123', 10),
       'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
       'USER',
       'active',
@@ -782,10 +783,10 @@ function seedInitialData(sqlite: DatabaseSync): void {
       'ct-1',
       'room-1',
       'u-user-1',
-      'Trần Thị Mai Phương',
-      '0977889900',
-      'user@example.com',
-      'Em là sinh viên K21 ICTU, em muốn hẹn xem phòng vào chiều mai lúc 15h được không ạ?',
+      renderDemoMode ? 'Người thuê mẫu' : 'Trần Thị Mai Phương',
+      renderDemoMode ? '' : '0977889900',
+      renderDemoMode ? null : 'user@example.com',
+      renderDemoMode ? 'Người thuê mẫu muốn hẹn xem phòng.' : 'Em là sinh viên K21 ICTU, em muốn hẹn xem phòng vào chiều mai lúc 15h được không ạ?',
       ts
     );
 

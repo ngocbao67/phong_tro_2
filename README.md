@@ -167,7 +167,7 @@ Hệ thống kết hợp mô hình Google Gemini và Bộ lọc cấu trúc (Rul
 
 ## 6. PHÂN QUYỀN TÀI KHOẢN & TÀI KHOẢN DEMO
 
-Hệ thống cung cấp thanh điều hướng nhanh **"Chuyển vai trò thử nghiệm"** ở đầu trang để kiểm thử và chấm đồ án thuận tiện:
+Các tài khoản bên dưới chỉ dành cho môi trường local/test. Bản Render Free đặt `RENDER_DEMO=true`, thay thông tin seed bằng dữ liệu mẫu ẩn danh và khóa đăng nhập bằng mật khẩu ngẫu nhiên; hãy đăng ký tài khoản mới để thử luồng đăng nhập trên demo.
 
 | Vai trò | Email | Mật khẩu | Chức năng chính |
 | :--- | :--- | :--- | :--- |
@@ -302,4 +302,4 @@ SUPABASE_STORAGE_BUCKET=room-images
 
 ## 📄 GIẤY PHÉP & BẢN QUYỀN
 
-Đồ án được phát triển bởi Trần NGọc Bảo, mọi chi tiết liên hệ : 0398582243, 
+Đồ án được phát triển bởi Trần NGọc Bảo, mọi chi tiết liên hệ : 0398582243,
