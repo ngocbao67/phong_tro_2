@@ -825,7 +825,8 @@ function configureRenderDemoAccounts(sqlite: DatabaseSync): void {
     if (!rawEmail && !password) return [];
     const email = normalizeEmail(rawEmail);
     if (!email || !password || password.length < 12 || !validPassword(password)) {
-      throw new Error(`${account.prefix} requires a valid email and a strong password (12+ characters).`);
+      console.warn(`[Database] Skipping ${account.prefix} demo account: email/password pair is incomplete or does not meet validation requirements.`);
+      return [];
     }
     return [{ ...account, email, password }];
   });
@@ -837,7 +838,8 @@ function configureRenderDemoAccounts(sqlite: DatabaseSync): void {
     for (const account of configured) {
       const existing = sqlite.prepare('SELECT id FROM users WHERE LOWER(TRIM(email)) = ?').get(account.email) as { id: string } | undefined;
       if (existing && existing.id !== account.id) {
-        throw new Error(`${account.prefix} email is already used by another account.`);
+        console.warn(`[Database] Skipping ${account.prefix} demo account: email is already assigned to another account.`);
+        continue;
       }
       const passwordHash = bcrypt.hashSync(account.password, 10);
       const result = sqlite.prepare(
